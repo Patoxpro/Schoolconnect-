@@ -1,0 +1,21 @@
+GOAL
+Build the admin web panel (inside apps/web under /admin, admin role only, every action audited) so the school can run SchoolConnect without a developer.
+
+SECTIONS
+1. Users: create, edit, disable, re-enable, force password reset, bulk import from CSV with validation and a dry-run preview, generate invite codes and printable invite sheets, link parents to students, merge duplicates. Recommend at least two admin accounts and warn if there is only one.
+2. Classes and timetable: manage classes and members, import the timetable from CSV (teacher, room, weekday, start, end) with conflict detection.
+3. Policies: edit the messaging and calling matrix with a simulator ("can student A message parent B?"), message retention days, image limits.
+4. Moderation: report queue with context, actions (dismiss, warn, delete message, disable user), and a full audit trail.
+5. Location settings: visibility setting, school hours, TTL, confidence threshold, private rooms, and the privacy notice versions (create a new version, preview, publish, see who has accepted).
+6. Map editor: floor plan image upload, drag-and-drop areas and rooms on the SVG canvas, mark private rooms, place access points, link each room to its QR code, print QR sheets as PDF, rotate QR secrets. Validate the configuration before saving (no overlapping rooms, every room in an area, every area inside the boundary).
+7. Positioning: sample counts per room and device class, survey sessions, the confusion matrix, unseparable room pairs, model versions with metrics, retrain now, activate and rollback, deactivate samples, drift alerts, and a per-room switch to turn room-level display on or off.
+8. Audit viewer: filter by actor, action and date; export CSV. Never shows where anyone was.
+9. Data rights: export all data held about a user (JSON), delete or anonymise a user with a clear explanation of what is removed, remove a teacher's consent and audit data on request.
+10. System health: database, disk space (uploads and backups), TURN reachability, last backup time, queue backlog, active sockets, app version distribution.
+
+REQUIREMENTS
+- Confirmation dialogs for destructive actions. Everything undoable where reasonable. Help text in plain language. The same accessibility and i18n standards as the web app.
+- Every admin endpoint has authorisation tests. No admin action can read a live teacher location history, because none exists.
+
+TESTS AND ACCEPTANCE
+- Playwright flows for importing users, publishing a new privacy notice, editing the map and printing QR codes, changing the visibility setting and seeing viewers lose access in real time, and rolling back a model. Authorisation tests prove non-admins get 403 on every admin endpoint. Finish with the standard report.
