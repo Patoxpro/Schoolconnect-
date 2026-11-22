@@ -1,0 +1,40 @@
+GOAL
+Build reliable 1:1 audio and video calling with WebRTC, signalled through the existing Socket.IO server, with a self-hosted TURN server. Calls must work on the school LAN with no internet. Calls are never recorded, and no call media passes through or is stored on the application server.
+
+DATA MODEL (new migration)
+- calls: id, caller_id, callee_id, kind (audio|video), state (ringing|active|ended), created_at, answered_at, ended_at, end_reason (completed|declined|missed|cancelled|busy|failed|network), conversation_id (nullable).
+- Call history keeps only metadata (who, when, how long, outcome). No media, no transcripts.
+
+CALL STATE MACHINE (server authoritative, fully unit tested)
+- States and transitions: invite -> ringing -> (accept -> active | decline -> ended | cancel -> ended | timeout after 45 seconds -> ended as missed) ; active -> ended (either party hangs up, or ICE failure for 20 seconds).
+- Busy: if the callee is already in a call, reject at once with end_reason busy and create a missed-call entry.
+- Glare: if both users call each other at the same moment, resolve deterministically (the lower user ID's call wins, the other is cancelled) and tell both clients what happened.
+- Only one active call per user. Clean up all state if a socket disconnects mid-call (a 10 second grace period for reconnection before ending the call).
+
+SIGNALLING (Socket.IO events)
+- call:invite, call:ringing, call:accept, call:decline, call:cancel, call:end, call:offer, call:answer, call:ice-candidate, call:state.
+- The server relays offer, answer and ICE candidates ONLY between the two participants of an existing call in the correct state. Any other user attempting to send signalling for that call is rejected and logged.
+- Every invite is checked against the calling policy from Prompt 1 (same matrix as messaging). Rate limit invites (for example 5 per minute per user) to prevent harassment. Respect a user's do-not-disturb setting by returning busy.
+- Validate every payload with Zod. SDP and candidate size limits.
+
+TURN AND STUN
+- Add coturn to infra with a complete turnserver.conf: long-term credentials via the TURN REST API shared-secret mechanism (use-auth-secret, static-auth-secret from environment), realm, TLS on 5349, UDP and TCP on 3478, a limited relay port range (for example 49152 to 49252), fingerprint, no-multicast-peers, deny peers on loopback and link-local metadata addresses, and logging that does not retain peer addresses beyond a short rotation.
+- Endpoint GET /api/v1/calls/ice-servers returns short-lived credentials (username = expiry timestamp and user ID, credential = HMAC, validity 1 hour) plus STUN and TURN URLs from configuration.
+- Because the school is on a LAN, most calls will connect through host candidates. Document when TURN is used (different subnets, guest Wi-Fi, mobile data, VPN) and which firewall ports to open.
+
+CLIENT (shared library plus web implementation)
+- packages/shared: a framework-free call client that wraps RTCPeerConnection, handles the signalling, ICE restarts on network change, and exposes simple state (idle, calling, ringing, connecting, active, reconnecting, ended) and events.
+- Web UI: incoming call dialog with ringtone, outgoing call screen, in-call controls (mute, camera on and off, switch camera, speaker or output device selection, hang up), connection quality indicator from getStats (packet loss, round-trip time, bitrate), automatic fallback from video to audio on poor networks, clear error messages when microphone or camera permission is denied or no device exists, and a call history list with call-back buttons.
+- Accessibility: keyboard operable, screen-reader labels, visible focus, captions are out of scope.
+- Mobile (react-native-webrtc, CallKit on iOS, ConnectionService on Android) is implemented in Prompt 7, so keep the shared client free of browser-only code.
+
+TESTS
+- State machine: every transition, timeout (use fake timers), busy, glare, disconnect and reconnect grace.
+- Security: a third user cannot inject an offer or candidate into someone else's call; a policy-blocked pair cannot call; invites are rate limited.
+- ICE servers endpoint returns valid HMAC credentials that coturn accepts (integration test with the real coturn container).
+- Playwright end-to-end: two Chromium contexts with fake media devices place a video call, both reach the connected state, mute and camera toggles work, and hanging up ends both sides.
+- Network resilience: simulate a 5 second network drop and verify the ICE restart.
+
+ACCEPTANCE CRITERIA
+- A voice call and a video call work between two browsers on the LAN and across a TURN relay (force relay in a test).
+- All tests pass. docs/calls.md documents the flow, the ports, and troubleshooting. Finish with the standard report, listing exactly what still needs real phones.
