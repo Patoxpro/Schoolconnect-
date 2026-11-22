@@ -1,0 +1,15 @@
+GOAL
+Act as a sceptical, independent reviewer who did not write this code. Decide whether SchoolConnect is ready for the pilot, using evidence only. You are not allowed to mark anything as passed without showing the command, test or document that proves it.
+
+TASKS
+1. Fresh clone on a clean machine: follow docs/deployment.md exactly. Record every step that fails or is unclear and fix the documentation.
+2. Run the full test suite, linters, type-check, security scans, the simulator and the load test. Paste the summaries.
+3. Search the whole codebase for TODO, FIXME, placeholder, mock, hard-coded credentials, console.log of sensitive data, disabled TLS verification, and disabled tests. Remove or justify each.
+4. Privacy rules audit: map each of the nine location and privacy rules in Prompt 0 to the code and the tests that enforce it. Show the evidence for every rule. Run the coordinate-scan test against a realistic scenario and report the result.
+5. Feature audit: walk through every feature in Prompts 1 to 10 and mark each as VERIFIED (with evidence), VERIFIED ON EMULATOR ONLY, or NOT VERIFIED (needs real devices or real data), with exact manual test steps for the last two.
+6. Positioning honesty check: state clearly what accuracy has been proven on real survey data (if none, say none) and confirm that rooms without proven precision fall back to area level.
+7. Restore a backup into a clean environment and confirm the application works with the restored data.
+8. Produce RELEASE_CHECKLIST.md (each item with an owner and a pass or fail box), KNOWN_LIMITATIONS.md (for example iPhone cannot scan Wi-Fi, push needs internet, GPS accuracy indoors), and a one-page go or no-go recommendation with the top ten risks ranked.
+
+OUTPUT
+A single audit report: summary verdict, evidence tables, defects found (fixed or open, with severity), what needs humans, and the recommended next steps. If the verdict is no-go, list exactly what must change.
