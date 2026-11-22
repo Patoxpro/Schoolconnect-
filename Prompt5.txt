@@ -1,0 +1,47 @@
+GOAL
+Build the hybrid indoor positioning engine and its full lifecycle: features, model, survey mode, learning from check-ins, evaluation, retraining, safe rollout, monitoring and the simulator. It plugs into the RoomEvidenceProvider interface from Prompt 4. Treat the attached prototype (positioning.js, simulate.js) as the baseline to beat, not the final product.
+
+INPUTS AND FEATURES
+- Area from GPS (already converted by the pipeline; the model never sees coordinates).
+- Connected access point BSSID (Android and iPhone) and, on Android, a list of visible access points with signal strength (RSSI) and a scan timestamp.
+- Normalise BSSIDs: one physical access point broadcasts many BSSIDs (2.4 GHz, 5 GHz, several SSIDs). Map every BSSID to a canonical access point using the access_points table. Ignore unknown BSSIDs (neighbouring buildings, phone hotspots).
+- Device offset normalisation: different phone models report signal strength with offsets of several dB. Estimate and remove a per-device offset (for example subtract the median RSSI of a scan or learn an offset per device model) and show in the simulator that this helps.
+- Context: weekday and period, plus a timetable prior: the probability of each room for that teacher at that time from timetable_entries. Provide a CSV import for the timetable.
+- The model must handle missing features cleanly (iPhone has no RSSI). iPhone predictions use area, connected access point and the timetable prior only.
+
+MODEL
+- Production baseline: the kernel-weighted nearest-neighbour classifier in TypeScript, with calibrated confidence and a novelty guard (signals never seen in training give no answer). Fix the weaknesses you find; keep ties honest.
+- Offline experiment: a reproducible Python script (scikit-learn) comparing the baseline, random forest and gradient boosting on held-out data. Adopt a heavier model (export via ONNX and run with onnxruntime-node) only if it beats the baseline by at least 5 accuracy points at equal precision, and record the decision in DECISIONS.md.
+- Calibration: produce a reliability curve; tune the confidence threshold per device class so that shown rooms are at least 95 percent correct. Report coverage (how often a room is shown) at that precision. Never raise coverage by lowering precision silently.
+- Smoothing per user: show a room only if the same room is predicted at least 2 times in the last 3 updates with confidence at or above min_confidence. To leave a room, require two consecutive confident predictions of another room or an area change. When the app reports moving = true, hold at area level.
+
+DATA AND SURVEY MODE
+- Table positioning_samples: id, room_id, device_class (android|ios), features (jsonb), source (survey|checkin), active (boolean), created_at, session_id. No user ID on check-in samples, no coordinates.
+- Admin survey mode: a guided flow per room: collect about 30 scans over 2 minutes at the centre, corners, near the door, standing and sitting, phone in hand and in a pocket. Repeat at different times of day (an empty room and a full room give different Wi-Fi readings because people absorb signal). Provide a docs/survey-protocol.md with a printable checklist.
+- Learning from check-ins: a QR or button check-in that also carries a scan becomes a training sample, with defences: outlier check (quarantine a sample that is far from the room's existing samples), per-user rate limit, per-room cap with ageing (keep the newest 500 per room and device class), and an admin screen to deactivate samples or whole sessions.
+- Training data must be exportable and deletable by an admin.
+
+TRAINING, VERSIONING AND ROLLOUT
+- Table model_versions: id, trained_at, sample_count, metrics (json), active, created_by.
+- A training job runs nightly and on demand. Evaluate with a time-based or session-based split, never a random split of near-identical consecutive scans.
+- A new version is activated automatically only if accuracy and precision at the threshold do not drop by more than 3 points versus the active model; otherwise keep the old one and alert the admin. One-click rollback.
+
+MONITORING AND ADMIN REPORTS
+- Rolling agreement between model predictions and teacher check-ins, per room.
+- A confusion matrix and a list of room pairs the model cannot separate (so the admin can add QR codes, move an access point, or accept area-level display for those rooms).
+- Drift alert: when agreement falls below a threshold, or when an access point disappears from scans, flag the affected rooms for re-survey.
+- Coverage and precision dashboard data, exposed through an admin API for Prompt 8.
+
+SIMULATOR (extend the prototype)
+- Add wall and body attenuation, an access point failure scenario, device offset differences, GPS error indoors, empty versus full rooms, and the iPhone case. Output a table of accuracy, coverage at the threshold, and precision at the threshold per scenario. The test must fail in CI if precision at the threshold drops below 95 percent.
+
+HONESTY RULES
+- The simulator proves the code works; only real surveys prove accuracy at the school. Provide a script that evaluates the model on real collected samples, and document that results on real data decide whether room-level display is switched on for each room.
+- If a room cannot reach the precision target, the system must automatically fall back to area level for that room.
+
+TESTS
+- Feature extraction (BSSID normalisation, missing values, offsets), model determinism, calibration, novelty guard, smoothing rules, outlier quarantine, per-room caps, rollout and rollback logic, and the evaluation split.
+- Integration: survey samples go in, a model trains, a scan returns a prediction through the ingestion pipeline, and the privacy assertion from Prompt 4 still passes.
+
+ACCEPTANCE CRITERIA
+- Simulator and unit tests pass in CI. docs/positioning.md explains the method, the limits (iPhone cannot scan), and the survey and retraining procedure. Finish with the standard report, with the simulator table included.
