@@ -1,0 +1,30 @@
+GOAL
+Harden the system, produce the privacy and policy documents the school needs, and prepare a safe pilot. Assume a motivated attacker among the users (including students) and assume mistakes by busy staff.
+
+SECURITY REVIEW
+- Review against OWASP ASVS level 2 and the OWASP API Security Top 10. Produce SECURITY.md with threats, mitigations and residual risks.
+- Automated checks in CI: dependency audit, licence check, secret scanning (gitleaks), static analysis (Semgrep or CodeQL), container scanning (Trivy), and an OWASP ZAP baseline scan against a running staging stack.
+- Authorisation test generator: for every endpoint and socket event, test each role and each ownership case, and fail the build when a new endpoint has no authorisation test.
+- Abuse tests: brute force and account lockout, token theft and reuse, stored XSS in messages and names, CSRF on the refresh endpoint, malicious uploads (polyglot files, oversized images, decompression bombs), socket flooding, giant payloads, SDP and ICE abuse, enumeration of users, IDOR on every resource, privilege escalation through role changes.
+- Protect against children being contacted by outsiders: verify that only admin-created accounts exist, invites are single-use and expire, and parents can only reach the people the policy allows.
+- Rate limits and quotas everywhere; sensible failure behaviour under load (degrade, do not fall over).
+
+PRIVACY AND POLICY DOCUMENTS (drafts for the school to review with a lawyer; do not claim legal compliance)
+- Data inventory: what is collected, why, where it is stored, who can access it, and the retention period, in plain language.
+- Data protection impact assessment, covering the location feature in particular: purpose, necessity, proportionality, alternatives considered, risks (for example misuse of teacher location by a viewer, or a compromised account) and mitigations (consent, hours, boundary, expiry, no history, audit, private rooms, visibility setting).
+- Consent texts: teacher location consent, parent consent for children's accounts, a student-friendly explanation. English, with French and Kinyarwanda drafts flagged for native-speaker and legal review.
+- Acceptable use policy, child safety and messaging policy, retention schedule, data subject request procedure (access, correction, deletion), incident response and breach notification plan (including who to inform and how quickly under Rwandan law), and a staff training one-pager.
+
+ACCESSIBILITY AND USABILITY
+- WCAG 2.1 AA audit of web and mobile, with fixes. Test with a screen reader, with large text, and on a slow, low-end Android phone. Test the whole flow with two real teachers and one parent who did not help build it, and record the problems found.
+
+PILOT PLAN (docs/pilot.md)
+- Phase 1: admin and 3 teachers for one week, all features, daily feedback. Phase 2: about 20 teachers and their classes. Phase 3: the whole school.
+- Success metrics: crash-free sessions, message delivery latency, call success rate, location precision at the shown threshold measured against check-ins, battery complaints, support requests, and privacy concerns raised.
+- Stop conditions and rollback: when to switch room-level display off, when to pause the pilot, and how to communicate to parents.
+
+DOCUMENTATION
+- Administrator guide, teacher guide (including the battery settings steps for common phone brands), student and parent quick guides, a troubleshooting FAQ, and an on-call runbook. Plain language, with screenshots where possible.
+
+ACCEPTANCE CRITERIA
+- All security checks run in CI and pass or have documented, accepted exceptions. Documents complete. Finish with the standard report, including a list of every risk that remains open.
