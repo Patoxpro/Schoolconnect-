@@ -1,0 +1,33 @@
+GOAL
+Make SchoolConnect deployable and operable by a school IT person on a single Ubuntu server, with safe updates, backups that have been proven to restore, and recovery from power cuts. Everything runs from one repository with documentation.
+
+CONTAINERS
+- docker-compose.yml with services: server, postgres, caddy (serves the built web app and proxies the API and websockets), coturn, backup job, and optional clamav. Multi-stage Dockerfiles, non-root users, read-only file systems where possible, health checks, restart: unless-stopped, resource limits, named volumes for the database and uploads, and a separate compose override for development.
+- Configuration through an .env file plus Docker secrets for sensitive values. Provide .env.example with every variable explained. A startup check refuses to start with default or weak secrets.
+
+HTTPS ON A LOCAL NETWORK (calls and cameras need a secure context)
+Document and support both options with step-by-step instructions:
+- Option A (preferred when the internet is available at least sometimes): a real domain with a DNS record pointing to the server's private IP, and automatic certificates from Let's Encrypt using the DNS challenge in Caddy, so no public ports are opened.
+- Option B (fully offline): Caddy's internal certificate authority. Provide instructions and ready files to install the school root certificate on Android (and the required network security configuration so the app trusts only the school CA), iOS (configuration profile) and desktop browsers.
+- Local name resolution: configure the router or a small DNS service (dnsmasq) so the chosen hostname resolves to the server inside the school. Explain what to do if the router cannot do it.
+
+SERVER HARDENING GUIDE
+- Ubuntu LTS install checklist: key-only SSH, ufw with only the needed ports (443, 3478 UDP and TCP, 5349, the TURN relay range), fail2ban, unattended security upgrades, time synchronisation (essential for tokens and TURN credentials), disk encryption notes, and a non-root deployment user.
+
+BACKUPS AND RECOVERY
+- Nightly encrypted backups of PostgreSQL (pg_dump or physical backups) and the uploads folder, with retention (daily 14, weekly 8, monthly 6), copied to a second device or location (for example an external drive plus an offsite copy when the internet is available).
+- A restore script and a documented, tested restore procedure. Add an automated monthly restore test into a scratch database that verifies row counts and reports success or failure to the admin health page.
+- Power cuts: automatic start on boot, PostgreSQL durability settings, and a documented UPS recommendation with safe shutdown steps.
+
+OBSERVABILITY
+- Structured logs with rotation and no personal data. Prometheus-format metrics endpoint (active sockets, message rate, error rate, queue backlog, positioning coverage), optional Grafana dashboards and alert rules (disk above 80 percent, backup missed, TURN unreachable, high error rate), and an uptime check.
+
+RELEASES AND UPDATES
+- CI builds and tags versioned images, runs all tests, and publishes release notes. A deploy script performs: pre-update backup, pull images, run migrations, restart, run smoke tests, and an automatic rollback if the smoke tests fail. Migrations must be backward compatible for one version.
+- Document a staging setup (a second compose project) used to test updates before the school does.
+
+CAPACITY
+- Size the server for [NUMBER] users (for example 1000 registered users and 300 concurrent). Provide the load test, the measured results, the recommended hardware, and bottleneck notes. Document the storage growth rate for images.
+
+DELIVERABLES AND ACCEPTANCE
+- docs/deployment.md (from a blank server to a running system, with copy-paste commands), docs/operations.md (daily, weekly, monthly tasks), docs/disaster-recovery.md, docs/upgrade.md. Prove it: run the whole procedure on a clean VM, and report each step. The restore test must pass. Finish with the standard report.
