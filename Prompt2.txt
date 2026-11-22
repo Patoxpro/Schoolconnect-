@@ -1,0 +1,63 @@
+GOAL
+Build the complete chat system on top of Prompt 1: conversations, real-time messaging, image sharing, moderation, retention and tests. Production quality, not a demo.
+
+DATA MODEL (new migrations)
+- conversations: id, type (direct|group|class|announcement), name, class_id (nullable), created_by, created_at, archived_at.
+- conversation_members: conversation_id, user_id, member_role (owner|member), last_read_message_id, muted_until, joined_at.
+- messages: id (uuid or ULID, time-sortable), conversation_id, sender_id, client_msg_id (for idempotency, unique per sender), type (text|image|system), body (text, max 2000 characters), attachment_id (nullable), created_at, edited_at, deleted_at.
+- attachments: id, uploader_id, storage_path, mime, size_bytes, width, height, sha256, created_at.
+- message_receipts: message_id, user_id, delivered_at, read_at.
+- reports: id, message_id, reporter_id, reason, status (open|reviewed|dismissed|actioned), resolved_by, resolved_at, note.
+- notification_queue: id, user_id, kind, payload (json without message text for privacy), created_at, sent_at, attempts.
+- Postgres full-text search index on messages.body (use a suitable language configuration and test with English, French and Kinyarwanda sample text).
+
+CONVERSATION RULES
+- Direct conversations are created on demand, only if the messaging policy allows the pair, and are unique per pair.
+- Class conversations are created automatically for every class and kept in sync with class membership (add and remove members when class membership changes).
+- Group conversations: created by teachers, staff or admin only; students cannot create groups unless an admin setting allows it.
+- Announcement conversations: only teachers, staff and admin can post; everyone in the audience can read. Support a school-wide announcement channel.
+- Policy checks run on every send, not only when creating a conversation.
+
+REST API
+- List conversations with last message, unread count and mute state.
+- Cursor-paginated message history (newest first, stable ordering).
+- Send message (idempotent by client_msg_id), edit message (within 15 minutes, own messages only, record edited_at), delete message (soft delete; sender within 15 minutes, or teacher in class conversations, or admin). Deleted messages show as "message deleted" and drop their body and attachment from the response.
+- Mark read, mute and unmute, leave group, add and remove members (owner and admin).
+- Search messages inside the caller's conversations only.
+- Report a message, and admin endpoints to list, review and resolve reports.
+
+REAL-TIME (Socket.IO)
+- Events: message:new, message:edited, message:deleted, receipt:delivered, receipt:read, typing:start, typing:stop, conversation:updated, presence (online or offline only; never location).
+- Authorise every event against conversation membership. Rate-limit sends (for example 10 messages per 10 seconds per user) and typing events.
+- Reconnection sync: on reconnect the client sends its last-seen message ID per conversation and receives the missed messages in order.
+- Acknowledgements for every send so the client knows the result.
+
+IMAGES
+- Upload by multipart. Accept only JPEG, PNG and WebP, detected by file content (magic bytes), not by the client-reported type. Maximum 5 MB.
+- Process with sharp: strip ALL metadata (EXIF and GPS), auto-rotate, resize to a maximum of 1600 pixels on the long side, generate a 320 pixel thumbnail, re-encode.
+- Store on local disk under randomised names outside the web root. Never serve files directly: serve through an authenticated endpoint that checks the caller belongs to the conversation containing that attachment.
+- Per-user upload rate limit and a configurable total storage warning.
+- Optional: ClamAV integration behind an interface, disabled by default and documented.
+
+MODERATION AND RETENTION
+- Reported messages are reviewable by admins with surrounding context (the 10 messages before and after).
+- Admins can disable a user, which immediately disconnects their sockets and revokes tokens.
+- A scheduled job deletes messages and image files older than message_retention_days (configurable, default 365). The job must be tested and must delete the files on disk too.
+- Audit-log admin actions (disabling users, resolving reports, deleting content).
+
+NOTIFICATIONS
+- Build the notification service interface and the queue. Payloads contain no message text, only sender display name and conversation ID. The actual Android, iOS and web delivery comes in Prompts 7 and 8; here provide a working log-only provider and tests for the queue logic (retry, backoff, quiet hours optional).
+
+TESTS
+- Authorisation: a user cannot read, send to, search or fetch images from a conversation they are not in; a disabled user is rejected everywhere.
+- Idempotency: sending the same client_msg_id twice creates one message.
+- Pagination stability under concurrent inserts. Reconnection sync returns no gaps and no duplicates.
+- Image pipeline: EXIF and GPS removed (verify with a test image that contains GPS), wrong file types rejected, oversized files rejected, a renamed .exe is rejected.
+- Retention job deletes the right rows and files only.
+- Socket tests with two or more clients, including unauthorised event attempts.
+- Load test script (k6 or autocannon): 300 concurrent sockets sending messages; report latency and any errors.
+
+ACCEPTANCE CRITERIA
+- All tests, lint and type-check pass.
+- OpenAPI docs updated. A short docs/chat.md explains the model and policies.
+- Finish with the standard report, including the load test numbers.
