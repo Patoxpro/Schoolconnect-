@@ -1,0 +1,58 @@
+GOAL
+Build the complete, privacy-preserving teacher location platform: consent, geofencing, live state with expiry, visibility policy, QR check-in, audit, and the school map. The machine learning model comes in Prompt 5; here the platform must already work end to end using GPS area plus QR check-in, and expose a clean interface that the model will plug into.
+
+DATA MODEL (new migrations)
+- campus_boundary: GeoJSON polygon in latitude and longitude. areas: id, name, polygon (GeoJSON), svg_shape (json). rooms: id, name, area_id, svg_rect (json), is_private (boolean: private rooms never show at room level), qr_secret_version, active.
+- access_points: id, label, bssids (text array), svg_x, svg_y, active. (Used by Prompt 5. Never exposed to non-admin users because it reveals network details.)
+- privacy_policy_versions: version, text_en, text_fr, text_rw, published_at. location_consents: user_id, policy_version, accepted_at, withdrawn_at.
+- location_audit: id, user_id, event (consent_accepted|consent_withdrawn|sharing_on|sharing_off|auto_off_hours|auto_off_boundary|admin_setting_changed), at, metadata (never any place or coordinates).
+- timetable_entries: id, teacher_id, room_id, weekday, start_time, end_time (used in Prompt 5).
+- Settings keys: location_visibility, school_hours (with the Africa/Kigali timezone as default and configurable), location_ttl_seconds (default 300), min_confidence (0.8), max_gps_accuracy_m (25), update_min_interval_seconds (10).
+
+LIVE LOCATION STORE
+- Interface LiveLocationStore { set(userId, state), get(userId), remove(userId), listAll() } with an in-memory implementation and a Redis-ready contract. State = { level: room|area|campus, label, roomId?, areaId?, updatedAt, source: qr|ml|gps }. NO coordinates in the state, ever.
+- A sweeper runs every 30 seconds and removes expired states, and notifies viewers.
+
+INGESTION PIPELINE (socket event location:update and REST fallback)
+Input: { fix?: {lat, lng, accuracy, timestamp}, bssid?, rssi?, moving?, deviceClass }.
+1. Reject unless the sender is a teacher, has an active consent for the current policy version, and has sharing switched on.
+2. Reject outside school hours; remove any existing state and write auto_off_hours to the audit log once.
+3. Enforce the minimum update interval; ignore stale timestamps (older than 30 seconds).
+4. Geofence: ignore fixes with accuracy worse than max_gps_accuracy_m. Point-in-polygon against the campus boundary with hysteresis (two consecutive outside fixes needed before declaring the teacher off campus, to stop flapping at the fence). Outside means remove the state and audit auto_off_boundary.
+5. Convert the fix to an area name, then DISCARD the coordinates. Coordinates must not reach the database, logs, metrics, error reports or the audit log.
+6. Combine evidence by priority: a fresh QR check-in or confident model result gives room level (never for private rooms; those show the area); otherwise the GPS area; otherwise "On campus"; otherwise nothing.
+7. Store the state with the TTL and broadcast it to eligible viewers only.
+- Provide a RoomEvidenceProvider interface so Prompt 5 can supply model predictions. In this prompt, implement the QR provider.
+
+VISIBILITY
+- Apply location_visibility on every broadcast AND every fetch. Support all_authenticated, staff_only, teachers_and_admins and off. When the admin changes the setting, immediately push removal events to viewers who are no longer allowed to see.
+- Viewers only join the Socket.IO rooms they are allowed to see. Test that a student connection never receives events when the setting excludes students.
+
+CONSENT AND CONTROLS (teacher-facing)
+- The privacy notice is versioned and translated. A teacher must accept it before sharing can be switched on. A new policy version forces re-acceptance and turns sharing off until accepted.
+- Sharing switch, pause for 1 hour, and automatic off at the end of school hours. Withdrawing consent removes the live state immediately.
+- A teacher can see their own audit history, can see exactly what other people currently see about them (a "what others see" preview), and can request deletion of their consent and audit data via the admin.
+- The apps must show a persistent indicator while sharing is on (Prompt 7 and 8).
+
+QR CHECK-IN
+- Each room has a QR code containing a signed token (HMAC of room ID, secret version and a random nonce). POST /api/v1/location/checkin verifies it and creates room evidence with a TTL of 5 minutes. Admins can rotate a room's secret, which invalidates old QR codes. Provide an admin endpoint that generates printable QR sheets (PDF, one room per page, with the room name).
+- Rate limit check-ins. A check-in is accepted only if the teacher has sharing on.
+
+MAP
+- GET /api/v1/map returns areas and rooms (shapes and names only, never access points or QR secrets). GET /api/v1/teachers/locations returns the visible list for the caller. Real-time updates over locations:changed.
+- Shared React component in packages/shared (web and React Native SVG): draws the school from the map configuration without any network map tiles, so it works offline. Teacher pins with initials; solid ring for confirmed room and dashed ring for approximate area; legend; list view alternative for screen readers; search by teacher name; tapping a pin shows name, place, last updated time, and Message and Call buttons that respect the policy matrix.
+- Floor plan image upload (optional) as a background layer, with shapes drawn over it. The editor for shapes is built in Prompt 8; here provide the config schema and a validated seed for the sample school.
+
+TESTS
+- Geofence: inside, outside, on the edge, hysteresis, poor accuracy.
+- Hours: before and after hours, timezone, midnight edge.
+- TTL expiry with fake timers; the sweeper notifies viewers.
+- Consent: no sharing without consent; withdrawal removes the state at once; policy version bump forces re-acceptance.
+- Visibility: each setting and each role; live switching.
+- Privacy assertion test: run a full scenario, then scan the database, the log output and the audit log for latitude and longitude patterns and fail if any are found.
+- QR: valid, expired, rotated, tampered tokens, wrong room, not sharing.
+- Private rooms never appear at room level.
+
+ACCEPTANCE CRITERIA
+- With sample data, a teacher account on the web app can accept the notice, switch sharing on, check in by QR, appear on the map for an allowed viewer, and disappear on switch off, expiry, boundary exit and the end of hours.
+- docs/location-privacy.md describes the data flow and what is and is not stored, in plain language suitable for the school board. Finish with the standard report.
