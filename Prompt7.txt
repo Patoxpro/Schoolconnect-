@@ -1,0 +1,35 @@
+GOAL
+Build the real React Native apps for Android and iOS: everything the web app does, plus native calling, push notifications, background-safe location sharing and Wi-Fi sensing for the positioning engine. Be strict about what you can and cannot verify without real devices, and say so in the report.
+
+APP BASICS
+- Reuse packages/shared (types, schemas, API client, call client, map component). Store tokens in the iOS Keychain and Android Keystore. Server address configuration per school with a LAN hostname and an optional remote fallback. Never disable TLS validation.
+- Offline queue for messages (SQLite or MMKV), image picking and camera with permission handling, deep links, and the same i18n and accessibility standards as the web app.
+- Target the current stable Android and iOS versions, with Android 10 as the minimum and iOS 15 as the minimum. Check the current platform documentation before implementing any permission flow, because rules change between versions.
+
+CALLS
+- react-native-webrtc with the shared call client. Incoming calls use native UI: CallKit on iOS and the Telecom framework (ConnectionService) on Android. Incoming call delivery: high-priority FCM data messages on Android and PushKit VoIP pushes on iOS (the app must report the call to CallKit immediately on receipt, as Apple requires). Handle audio routing, Bluetooth headsets, interruptions by phone calls, and the lock screen.
+- The apps must still ring when the server is reachable on the LAN but the internet is down. Describe what is and is not possible: push needs internet, so provide a foreground-service socket option for Android on school Wi-Fi and say clearly what iOS cannot do.
+
+PUSH NOTIFICATIONS
+- FCM for Android and APNs for iOS through the notification service from Prompt 2. Payloads contain no message text. Notification channels and grouping. Register and rotate device tokens, remove tokens on logout.
+
+LOCATION AND WI-FI MODULE (teachers only)
+Build a native module with one clear interface, for example getSnapshot(): { fix?, bssid?, rssi?: Record<string, number>, scannedAt, moving }, and a controller that sends location:update to the server.
+- Common rules: sharing is off by default; the module does nothing until the teacher has accepted the notice and switched sharing on; it stops at the end of school hours and outside the school boundary; it never stores or queues locations (drop stale data instead); it shows a persistent indicator while active.
+- Android: foreground service with a visible notification ("Sharing your location with the school"), fused location for the GPS area, WifiManager for the connected BSSID and scan results. Respect scan throttling in current Android versions and do not try to defeat it; use the results you are allowed to get and tell the server the scan timestamps. Handle permissions correctly: fine location, Wi-Fi state, nearby Wi-Fi devices on Android 13 and above, and background location with the required in-app explanation screens. Handle the aggressive battery managers common on phones sold in Rwanda (Tecno, Infinix, Xiaomi, Samsung): detect, explain, and guide the teacher through the battery settings that keep the service alive.
+- iOS: Core Location with when-in-use and always authorisation (explain clearly why); region monitoring for the campus boundary to start and stop tracking; the connected access point BSSID through NEHotspotNetwork, which needs the Access Wi-Fi Information entitlement and location authorisation. iOS apps cannot scan for other access points. Handle significant-change and background limits honestly, and document what happens when the user force-quits the app.
+- Adaptive update interval: about every 60 seconds when stationary, shorter when moving, longer on low battery. Report measured battery use per hour on real devices; set a target and tune it.
+- Moving detection from the motion sensors, sent as a flag.
+- QR check-in: camera scanning with a permission explanation; a scan creates room evidence and, if the teacher is on Android, attaches the current Wi-Fi scan as a labelled training sample.
+- An admin-only survey screen: pick a room, run the guided collection of labelled scans from Prompt 5, and upload the samples.
+- An admin-only tool to record the school boundary and area corners by walking to each corner and pressing a button (stored as configuration geometry, not as anyone's location).
+
+RELEASE ENGINEERING
+- Build variants (development, staging, production), app signing, Fastlane lanes, Android AAB for Google Play internal testing plus a signed APK for direct installs, iOS TestFlight builds. Crash reporting without personal data. App version compatibility check against the server (force an update when the API changes).
+
+TESTS
+- Unit tests for the controller logic (consent gating, hours, boundary, intervals, no persistence) with the native module mocked. End-to-end tests with Maestro or Detox on emulators for login, chat, image, and the consent screens.
+- A manual test plan (docs/mobile-device-test-plan.md) for what only real devices can prove: calls on the lock screen, push delivery, background location, Wi-Fi scanning on at least four Android models and two iPhones, battery use over a full school day.
+
+ACCEPTANCE CRITERIA
+- Both apps build in CI. Emulator tests pass. The report lists every feature as verified (on emulator), or not verified (needs real device), with the exact steps for the second kind. No location is ever sent before consent and sharing are both on.
