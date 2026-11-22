@@ -1,0 +1,46 @@
+GOAL
+Create the monorepo foundation and the identity system. Start from my attached prototype (server.js, index.html, positioning.js, simulate.js) but treat it as a sketch: reuse ideas, not shortcuts. Move positioning.js and simulate.js into packages/positioning and keep the simulator test passing.
+
+REPOSITORY
+- pnpm workspace with apps/server, apps/web, apps/mobile (empty scaffold for now), packages/shared, packages/positioning, infra, docs.
+- ESLint, Prettier, strict tsconfig, shared base config, .editorconfig, .gitignore, .env.example, GitHub Actions workflow (install, lint, type-check, test, build).
+- Scripts at the root: dev, build, test, lint, typecheck, db:migrate, db:seed.
+
+SERVER FOUNDATION
+- Config module: parse and validate environment variables with Zod, fail fast with clear messages.
+- Express app with Helmet, CORS locked to configured origins, JSON body limit, request IDs, pino logging with redaction of Authorization headers and any field named password, token, body or location.
+- Central error handler returning a consistent JSON shape: { error: { code, message, details? } }.
+- Health endpoints: GET /healthz (process alive) and GET /readyz (database reachable).
+- API under /api/v1. Cursor-based pagination helper. OpenAPI documentation generated from the Zod schemas.
+- Graceful shutdown.
+
+DATABASE (Prisma, PostgreSQL 16, migrations)
+Create these tables with sensible indexes, foreign keys and constraints:
+- users: id (uuid), username (unique), email (nullable, unique), password_hash, role (admin|teacher|staff|student|parent), display_name, locale, status (active|disabled|pending), created_at, last_login_at.
+- refresh_tokens: id, user_id, family_id, token_hash, expires_at, revoked_at, user_agent, created_at.
+- invites: id, code_hash, role, created_by, expires_at, used_by, used_at.
+- student_guardians: student_id, guardian_id (a parent can have many students; a student can have many guardians).
+- classes: id, name, school_year. class_members: class_id, user_id, member_role (teacher|student).
+- device_tokens: id, user_id, platform (android|ios|web), token, created_at.
+- audit_log: id, actor_id, action, target_type, target_id, metadata (json, never containing locations or message text), created_at.
+- settings: key, value (json). Seed defaults: location_visibility, school_hours, location_ttl_seconds, min_confidence, message_retention_days, messaging policy matrix.
+
+AUTHENTICATION AND AUTHORISATION
+- Login with username and password. argon2id hashing. Constant-time comparison. Account lockout and rate limit after repeated failures (per account and per IP).
+- Access token 15 minutes, refresh token rotation with reuse detection: if a revoked refresh token is reused, revoke the entire family.
+- Endpoints: login, refresh, logout, logout-all, change password, redeem invite, get current user.
+- Admin endpoints: create, disable and list users; create invites; link parents to students; manage classes and class membership.
+- Role-based access control middleware plus a policy module for messaging and calling permissions. Default policy (configurable by admin, document it): teacher and staff can message anyone; students can message teachers and students in the same class, but not parents or unrelated students; parents can message teachers of their linked students and staff; admin can message anyone. Calls follow the same matrix. Put this in a single, unit-tested policy function used by both REST and Socket.IO.
+- Socket.IO authentication using the access token in the handshake, token expiry handling, and per-user rooms.
+- Seed script: create the first admin from environment variables (forces a password change on first login).
+
+TESTS
+- Unit tests for the policy matrix (every role pair), password hashing, token rotation and reuse detection.
+- Integration tests for every auth endpoint, including failure cases and lockout.
+- Migration test: a fresh database migrates cleanly from zero.
+
+ACCEPTANCE CRITERIA
+- pnpm install, pnpm db:migrate, pnpm db:seed, pnpm dev gives a working API.
+- All tests, lint and type-check pass in CI.
+- No endpoint is reachable without authentication except login, refresh, invite redemption and health.
+- PROGRESS.md and DECISIONS.md created. Finish with the standard report.
