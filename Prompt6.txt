@@ -1,0 +1,32 @@
+GOAL
+Build the complete SchoolConnect web app (React, Vite, TypeScript, React Router, TanStack Query) for all roles except the admin panel (Prompt 8). It must be installable as a PWA, fully responsive, accessible, and usable on a low-end Android phone browser over school Wi-Fi.
+
+SESSION AND SECURITY
+- Web authentication: keep the access token in memory only. Use an httpOnly, Secure, SameSite=Strict cookie for the refresh token. Add the server-side cookie refresh endpoint and CSRF protection for it. Never store tokens in localStorage or sessionStorage.
+- Silent refresh before expiry, a single refresh in flight at a time, a clean logout on refresh failure, and automatic socket re-authentication.
+- Render all user content as text (no HTML injection). Validate and sanitise any URL shown. Set a strict Content-Security-Policy and test that nothing breaks under it.
+
+SCREENS AND FEATURES
+1. Login, forced password change on first login, invite code redemption, forgotten password (admin-assisted reset flow, since there may be no email).
+2. Conversation list: unread badges, last message preview, mute state, search, and new direct chat (only people the policy allows).
+3. Chat view: infinite scroll history, sent, delivered and read states, typing indicator, image sending with preview and compression progress, image viewer, edit and delete within the allowed window, report message, reply to message, link detection, emoji picker, date separators, and a clear offline banner.
+4. Offline behaviour: a service worker caches the app shell. Unsent messages are queued with client_msg_id and sent when the connection returns, with visible pending and failed states and a retry button.
+5. Calls: the call UI from Prompt 3, plus call history.
+6. Map and Teachers: the shared map component from Prompt 4 plus a searchable list. Tapping a teacher shows place, last updated time, and Message and Call buttons that follow the policy.
+7. Teacher location panel: accept the privacy notice, a sharing switch with a persistent visible indicator while on, pause for 1 hour, a "what others see" preview, QR check-in via the camera (BarcodeDetector when available, with a fallback library), and a manual "I am in this room" selector. State clearly that on the web, only GPS area and check-ins are available.
+8. Profile and settings: display name, language (English, French, Kinyarwanda), notification preferences, do-not-disturb schedule, change password, active sessions with remote sign-out.
+9. Web push notifications through the service worker with VAPID keys, an opt-in prompt that explains the reason, and payloads without message text.
+10. Parent view: linked students shown, with the policy-limited contacts only.
+
+QUALITY BAR
+- i18n infrastructure with translation files for en, fr and rw. Mark rw and fr strings as needing native-speaker review.
+- WCAG 2.1 AA: keyboard navigation, focus management in dialogs, colour contrast, reduced motion, screen-reader labels, error messages linked to fields.
+- Performance: first load under 200 KB of JavaScript gzipped for the login route, route-level code splitting, image lazy loading, and a Lighthouse score of 90 or higher on mobile for performance, accessibility and PWA.
+- A coherent, calm design system (tokens for colour, type, spacing) suited to a school. Keep the interface simple enough for a parent with little technical experience.
+- Meaningful empty, loading and error states everywhere.
+
+TESTS
+- Component tests for critical components. Playwright end-to-end flows: login, send and receive messages between two users, offline queue and resend, image upload, call, teacher consent and sharing, visibility rules for a student viewer. Automated accessibility checks (axe) on every main screen. A test proving no token appears in browser storage.
+
+ACCEPTANCE CRITERIA
+- All tests pass; Lighthouse targets met; the app works with the server on the LAN and the internet disconnected. Finish with the standard report.
