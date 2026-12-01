@@ -1,0 +1,12 @@
+:443 {
+  tls internal
+  encode zstd gzip
+  header {
+    Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'"
+  }
+  reverse_proxy /api/* server:3000
+  reverse_proxy /socket.io/* server:3000
+  root * /srv/web
+  file_server
+  try_files {path} /index.html
+}

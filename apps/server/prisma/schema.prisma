@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  teacher
+  staff
+  student
+  parent
+}
+enum UserStatus {
+  active
+  disabled
+  pending
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  username String @unique
+  email String? @unique
+  passwordHash String @map("password_hash")
+  role Role
+  displayName String @map("display_name")
+  locale String @default("en")
+  status UserStatus @default(pending)
+  createdAt DateTime @default(now()) @map("created_at")
+  lastLoginAt DateTime? @map("last_login_at")
+  refreshTokens RefreshToken[]
+  auditEntries AuditLog[] @relation("Actor")
+  @@map("users")
+}
+
+model RefreshToken {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  familyId String @map("family_id") @db.Uuid
+  tokenHash String @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  userAgent String? @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, familyId])
+  @@map("refresh_tokens")
+}
+
+model Invite {
+  id String @id @default(uuid()) @db.Uuid
+  codeHash String @unique @map("code_hash")
+  role Role
+  createdBy String @map("created_by") @db.Uuid
+  expiresAt DateTime @map("expires_at")
+  usedBy String? @map("used_by") @db.Uuid
+  usedAt DateTime? @map("used_at")
+  @@map("invites")
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String? @map("actor_id") @db.Uuid
+  action String
+  targetType String @map("target_type")
+  targetId String @map("target_id")
+  metadata Json @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+  actor User? @relation("Actor", fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+model Setting {
+  key String @id
+  value Json
+  @@map("settings")
+}
+
+model StudentGuardian {
+  studentId String @map("student_id") @db.Uuid
+  guardianId String @map("guardian_id") @db.Uuid
+  @@id([studentId, guardianId])
+  @@map("student_guardians")
+}
+
+model Class {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  schoolYear String @map("school_year")
+  members ClassMember[]
+  conversations Conversation[]
+  @@map("classes")
+}
+
+model ClassMember {
+  classId String @map("class_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  memberRole String @map("member_role")
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  @@id([classId, userId])
+  @@map("class_members")
+}
+
+model DeviceToken {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  platform String
+  token String @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+enum ConversationType {
+  direct
+  group
+  class
+  announcement
+}
+
+model Conversation {
+  id String @id @default(uuid()) @db.Uuid
+  type ConversationType
+  name String?
+  classId String? @map("class_id") @db.Uuid
+  createdBy String @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  archivedAt DateTime? @map("archived_at")
+  class Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+  members ConversationMember[]
+  messages Message[]
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String @map("conversation_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  memberRole String @map("member_role")
+  lastReadMessageId String? @map("last_read_message_id")
+  mutedUntil DateTime? @map("muted_until")
+  joinedAt DateTime @default(now()) @map("joined_at")
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  @@id([conversationId, userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id String @id @default(uuid()) @db.Uuid
+  conversationId String @map("conversation_id") @db.Uuid
+  senderId String @map("sender_id") @db.Uuid
+  clientMsgId String @map("client_msg_id")
+  type String
+  body String?
+  attachmentId String? @map("attachment_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  editedAt DateTime? @map("edited_at")
+  deletedAt DateTime? @map("deleted_at")
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  @@unique([senderId, clientMsgId])
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model Attachment {
+  id String @id @default(uuid()) @db.Uuid
+  uploaderId String @map("uploader_id") @db.Uuid
+  storagePath String @map("storage_path")
+  mime String
+  sizeBytes Int @map("size_bytes")
+  width Int?
+  height Int?
+  sha256 String
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("attachments")
+}
+
+model Call {
+  id String @id @default(uuid()) @db.Uuid
+  callerId String @map("caller_id") @db.Uuid
+  calleeId String @map("callee_id") @db.Uuid
+  kind String
+  state String
+  createdAt DateTime @default(now()) @map("created_at")
+  answeredAt DateTime? @map("answered_at")
+  endedAt DateTime? @map("ended_at")
+  endReason String? @map("end_reason")
+  conversationId String? @map("conversation_id") @db.Uuid
+  @@index([callerId, createdAt])
+  @@index([calleeId, createdAt])
+  @@map("calls")
+}
+
+model PrivacyPolicyVersion {
+  version Int @id
+  textEn String @map("text_en")
+  textFr String @map("text_fr")
+  textRw String @map("text_rw")
+  publishedAt DateTime @map("published_at")
+  @@map("privacy_policy_versions")
+}
+
+model LocationConsent {
+  userId String @id @map("user_id") @db.Uuid
+  policyVersion Int @map("policy_version")
+  acceptedAt DateTime @map("accepted_at")
+  withdrawnAt DateTime? @map("withdrawn_at")
+  @@map("location_consents")
+}
+
+model LocationAudit {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  event String
+  at DateTime @default(now())
+  metadata Json @default("{}")
+  @@map("location_audit")
+}
+
+model PositioningSample {
+  id String @id @default(uuid()) @db.Uuid
+  roomId String @map("room_id") @db.Uuid
+  deviceClass String @map("device_class")
+  features Json
+  source String
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  sessionId String @map("session_id")
+  @@index([roomId, active])
+  @@map("positioning_samples")
+}

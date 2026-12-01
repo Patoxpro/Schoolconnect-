@@ -1,0 +1,39 @@
+services:
+  server:
+    build: apps/server
+    read_only: true
+    user: "1000:1000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET}
+      COOKIE_SECRET: ${COOKIE_SECRET}
+    ports: ["3000:3000"]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2.10
+    ports: ["443:443", "80:80"]
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [server]
+    restart: unless-stopped
+  coturn:
+    image: coturn/coturn:4.6
+    network_mode: host
+    volumes:
+      - ./infra/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    environment:
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?Set TURN_SHARED_SECRET}
+    restart: unless-stopped
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: schoolconnect
+      POSTGRES_USER: schoolconnect
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  caddy_data:

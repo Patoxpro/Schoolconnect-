@@ -1,0 +1,20 @@
+{
+  "name": "schoolconnect",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "scripts": {
+    "dev": "pnpm --filter @schoolconnect/server dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @schoolconnect/server db:migrate",
+    "db:seed": "pnpm --filter @schoolconnect/server db:seed"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "eslint": "^9.36.0",
+    "typescript-eslint": "^8.44.1"
+  }
+}
